@@ -14,7 +14,9 @@ python cn_run.py --tier mid -p "<자립형 지시문>"
 
 **반드시 프로젝트 루트(= `.env`가 있는 디렉터리)에서 실행한다.** cn이 워크스페이스 루트 `.env`에서 `OPENROUTER_API_KEY`를 찾기 때문 — 다른 cwd에서 실행하면 시크릿 해석이 안 된다. (config 파일 자체는 스킬 폴더에 있어도 무관 — cn이 `--config`로 명시된 경로를 그대로 읽고, 시크릿만 cwd 기준으로 찾는다.) Windows는 `python`, macOS/일부 Linux 배포판은 `python3`로 실행해야 할 수 있다 — `python --version`으로 먼저 확인.
 
-- 지시문은 자립형으로 작성: 대상 파일(정확한 경로), 무엇을 어떻게 바꿀지, 건드리면 안 되는 것, 완료 기준.
+- 지시문은 자립형으로 작성하되 라이트터치로: 대상 파일(정확한 경로 — 보통 이미 대화에 있어 공짜)과 의도·건드리면 안 되는 것·완료 기준만 명시한다. `cn --auto`는 파일 읽기/쓰기 도구를 가진 에이전트라 지정한 파일 외에 더 필요한 게 생기면 스스로 찾아 읽는다 — Claude가 관련 있을 만한 파일들을 미리 다 grep/read해서 지시문에 욱여넣지 않는다(그 사전 탐색 자체가 메인 컨텍스트를 태워 위임의 존재 이유(SKILL.md 비용 원칙 #2)를 깎아먹는다).
+- 위임 여부 자체의 손익분기(SKILL.md 비용 원칙 #2·#4): 한 파일 몇 줄짜리 단발 수정은 지시문 작성+diff 검토 오버헤드가 작업량보다 커질 수 있어 위임하지 않고 직접 처리하는 편이 낫다. 이 세션에서 같은 코드를 곧 다시 다룰 가능성이 높다면(캐시 연속성 필요) 그것도 로컬 유지 쪽으로 기운다 — 다수 파일/반복 패턴, 또는 이번 한 번으로 끝날 작업일 때 위임 가치가 커진다.
+- 출력 토큰 절약(SKILL.md 비용 원칙 #5): 사용자가 애초에 "자세히/상세히"를 요청한 게 아니면, 지시문에도 "간결하게, 핵심만" 정도를 함께 넣는다 — 위임 모델의 장황한 출력도 그대로 토큰 비용.
 - 기본은 free 모델(스킬 폴더의 `base.config.yaml` 그대로 사용). 유료 전환은 아래 "모델 선택" 참고.
 - **실제 프로젝트 파일에 처음 적용하기 전에는 스크래치 복사본으로 먼저 테스트**하고 diff를 확인한다.
 - 위임 후에는 항상 diff로 의도치 않은 변경이 없는지 검토한다. free 모델은 신뢰도가 낮으므로 특히 꼼꼼히.
@@ -47,6 +49,7 @@ python cn_run.py --tier mid -p "<자립형 지시문>"
 - **비용 가드**: 이 세션에서 처음으로 유료 모델을 호출하기 직전, 사용자에게 한 줄로 확인("유료 모델 X로 위임합니다, OpenRouter 크레딧 차감됨 — 진행할까요?") 받고 진행한다. 같은 세션에서 같은 모델을 반복 호출할 때는 재확인 생략. `cn_run.py`는 매 유료 호출마다 stderr에 `[유료 호출] model=... 크레딧이 차감됩니다`를 출력하므로 결과 확인 시 참고.
 - **sticky 유료 고지**: sticky는 세션을 넘어 프로젝트에 계속 남는 설정이다 — 이전 세션에서 유료 모델로 고정해뒀다는 걸 잊었을 수 있으므로, **새 세션에서 첫 위임을 실행하기 전에** `--list-models`로 현재 sticky를 확인하고, 유료 모델이 잡혀 있으면 "현재 `<모델>`(유료)로 고정돼 있음"을 한 줄 고지한다(위 비용 가드와 별개 — 이건 승인이 아니라 인지 목적).
 - 사용자가 "이번엔"/"1회"라고 하면 `--model`만 쓰고 sticky를 건드리지 않는다. "앞으로 계속"이라고 해야 `--set-model`로 고정한다.
+- **Claude fast 변형 금지(기본)**: `sonnet`/`opus`/`fable` 등 alias는 항상 non-fast slug로 관리되므로 정상 경로로는 fast가 나오지 않는다. 그런데도 사용자가 "opus fast로", "빠른 버전으로" 등 fast를 **직접 slug로 명시**하면, `resolve()`가 `FastModelBlocked`(exit 4)로 즉시 차단한다 — fast 변형은 성능이 동일한데 가격만(대개 2배) 높기 때문. 이때 곧바로 `--allow-fast`를 붙여 재시도하지 말고, 먼저 사용자에게 "fast는 동일 성능에 비용만 2배인데 그래도 진행할까요?"로 한 번 되물어 확인받은 뒤에만 `--model <slug> --allow-fast` / `--set-model <slug> --allow-fast`로 재실행한다. fast를 명시하지 않은 Claude 모델 요청은 항상 non-fast(`sonnet`/`opus`/`fable` alias 그대로)로 간다 — 별도 판단 불필요.
 - **free quota 소진 폴백**: free 호출이 429로 반복 실패하면(OpenRouter free 티어의 일일 캡 소진으로 추정) `route.py`/`cn_run.py`는 재시도 없이 실패를 반환하고, `route.py`는 결과에 `suggestion` 필드로 "Sonnet 서브에이전트로 직접 처리 권장"을 함께 준다 — 그 신호를 보면 재시도하지 말고 그대로 Sonnet 서브에이전트로 전환해 처리하고, 사용자에게 "free quota 소진으로 보여 Sonnet으로 대신 처리했다"고 한 줄 알린다.
 
 ### 오토스케일 (opt-in, 기본 off — "오토스케일 켜줘"로 활성화. "오픈라우터 무료모델 써줘"는 이게 아니라 위 표의 `--set-model free`로 감 — 등급 안 매기고 항상 무료만)
@@ -60,7 +63,7 @@ python cn_run.py --tier mid -p "<자립형 지시문>"
 | `cn_run.py --autoscale status` | 현재 on/off + ladder 매핑 확인 |
 | `cn_run.py --explain -p "..."` | 실제 호출 없이(크레딧 0) 오토스케일이 고를 모델만 미리보기 |
 
-- ladder는 4단계: **trivial**(`route.classify()`가 명시적 단순 질의 키워드로 free 판정한 가장 확실한 경우만 — 진짜 $0 `openrouter/free`) < **light**(그 외 free 판정, 오분류 리스크를 감안해 저가 유료 `deepseek-flash`) < **mid**(sonnet 판정, `glm`) < **reason**(opus 판정, `terra`). 추론이 필요한 경우도 **상한(ceiling=terra)을 절대 넘지 않는다** — opus/sol처럼 `manual_only`인 고가 모델은 오토스케일이 자동 선택하지 못한다. 그 두 모델을 쓰려면 사용자가 `--set-model opus`처럼 직접 지정해야 한다.
+- ladder는 4단계: **trivial**(`route.classify()`가 명시적 단순 질의 키워드로 free 판정한 가장 확실한 경우만 — 진짜 $0 `openrouter/free`) < **light**(그 외 free 판정, 오분류 리스크를 감안해 저가 유료 `deepseek-flash`) < **mid**(sonnet 판정, `deepseek-flash` — deepseek v4 0731 워크호스, light와 공용) < **reason**(opus 판정, `terra`). 추론이 필요한 경우도 **상한(ceiling=terra)을 절대 넘지 않는다** — opus/fable/sol처럼 `manual_only`인 고가 모델은 오토스케일이 자동 선택하지 못한다. 그 모델들을 쓰려면 사용자가 `--set-model opus`처럼 직접 지정해야 한다.
 - `--model`/`--set-model`(sticky)이 항상 오토스케일보다 우선.
 - 오토스케일로 고른 모델이 유료(light/mid/reason)면 첫 호출 시 위 비용 가드를 그대로 적용. trivial(진짜 free)은 비용 가드 대상 아님.
 - 사용자가 유료 모델을 직접 고르고 싶어 하면 model-picker 스킬로 안내(역할별 추천을 대화형으로 골라 sticky 고정 — free 고정도 여기서 가능).

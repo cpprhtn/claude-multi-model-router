@@ -36,6 +36,11 @@ cn_run.py — cn CLI 위임 래퍼 (free 기본, 유료 모델 온디맨드 전�
                                                        #   편향되어, 도구 호출이 애매해지면 모델 무관(opus 포함
                                                        #   재현됨)하게 "코드가 제공되지 않았다"고 오응답하는 사례가
                                                        #   관찰됨. dirty 검사도 건너뜀(파일을 안 건드리므로).
+  python cn_run.py --allow-fast --model <fast slug> -p "..."  # Claude fast 변형(예: claude-opus-5-fast)은
+                                                       #   --model/--set-model에 기본 차단(FastModelBlocked,
+                                                       #   exit 4) — 성능 동일에 비용만 2배라서. 사용자가
+                                                       #   명시적으로 fast를 요구했고 그 사실을 먼저 되물어
+                                                       #   확인받은 경우에만 --allow-fast를 붙여 재실행한다.
 
 오토스케일(opt-in, 기본 off): 켜면 sticky 모델이 없을 때 route.py의 classify()로
   난이도를 분류해 cn_models.json의 autoscale ladder(trivial/light/mid/reason)에서
@@ -81,7 +86,7 @@ if HERE not in sys.path:
 # 그대로 반영해서 같은 모델을 쓴다 — 두 스크립트가 상태를 공유하는 이유.
 from route import (  # noqa: E402 — route.py의 __main__ 블록은 실행 안 됨
     classify, FREE_KW, LADDER_TIERS, load_roster, read_sticky, write_sticky, clear_sticky,
-    read_autoscale, write_autoscale, resolve, autoscale_pick,
+    read_autoscale, write_autoscale, resolve, autoscale_pick, FastModelBlocked,
 )
 
 
@@ -93,12 +98,15 @@ def oneoff_config_path():
     return os.path.join(HERE, "_oneoff.config.yaml")
 
 
-def active_model(roster, override=None, autoscale_prompt=None, forced_ladder_tier=None):
+def active_model(roster, override=None, autoscale_prompt=None, forced_ladder_tier=None, allow_fast=False):
     """우선순위 — override(--model 1회성 지정) > sticky >
     forced_ladder_tier(Claude가 SKILL.md 표에서 이미 정한 --tier, classify() 건너뜀) >
-    autoscale(classify() 폴백) > free_slug."""
+    autoscale(classify() 폴백) > free_slug.
+    override(사람/Claude가 직접 지정한 slug)에만 allow_fast를 전달한다 — sticky·ladder·
+    autoscale 경로는 로스터 기반이라 애초에 fast 슬러그가 나올 일이 없다(resolve()가
+    그래도 한 번 더 검증)."""
     if override:
-        return resolve(override, roster)
+        return resolve(override, roster, allow_fast=allow_fast)
     sticky = read_sticky()
     if sticky:
         return resolve(sticky, roster)
@@ -196,9 +204,9 @@ def cmd_autoscale(action, roster):
         return
 
 
-def cmd_explain(prompt, roster, override, forced_ladder_tier=None):
+def cmd_explain(prompt, roster, override, forced_ladder_tier=None, allow_fast=False):
     slug, tier, note = active_model(roster, override, autoscale_prompt=prompt,
-                                     forced_ladder_tier=forced_ladder_tier)
+                                     forced_ladder_tier=forced_ladder_tier, allow_fast=allow_fast)
     sticky = read_sticky()
     print(f"[설명] override={override!r} sticky={sticky!r} tier={forced_ladder_tier!r} "
           f"오토스케일={'on' if read_autoscale() else 'off'}")
@@ -206,10 +214,10 @@ def cmd_explain(prompt, roster, override, forced_ladder_tier=None):
     print("(--explain은 실제 cn 호출을 하지 않습니다 — 크레딧 소비 없음)")
 
 
-def cmd_set_model(alias_or_slug, roster):
+def cmd_set_model(alias_or_slug, roster, allow_fast=False):
     """alias 'free'를 포함해 항상 sticky를 기록한다 — 'free로 고정'도 명시적 결정이므로
     (cn 위임 자체가 opt-in인 기본 상태에서) 이 호출 자체가 cn 위임을 활성화하는 신호다."""
-    slug, tier, note = resolve(alias_or_slug, roster)
+    slug, tier, note = resolve(alias_or_slug, roster, allow_fast=allow_fast)
     write_sticky(slug)
     if tier == "free":
         print(f"[설정 완료] cn 위임을 활성화하고 '{slug}'(무료, 등급 없이 항상 고정)로 설정했습니다. "
@@ -227,7 +235,7 @@ def cmd_reset_model():
 
 
 def cmd_run(prompt, roster, override, base_config_arg, extra_format,
-            forced_ladder_tier=None, allow_dirty=False, readonly=False):
+            forced_ladder_tier=None, allow_dirty=False, readonly=False, allow_fast=False):
     # --auto(모든 도구 허용)는 에이전트가 프롬프트에 붙여넣은 코드보다 "직접 파일을 열어
     # 확인해야 한다"는 쪽으로 편향되어, 리뷰/분석처럼 파일 수정이 필요 없는 요청에서
     # 도구 호출이 애매해지면 "코드가 없다"고 응답하는 사례가 관찰됨(모델 무관, opus 포함
@@ -242,7 +250,7 @@ def cmd_run(prompt, roster, override, base_config_arg, extra_format,
             sys.exit(3)
 
     slug, tier, note = active_model(roster, override, autoscale_prompt=prompt,
-                                     forced_ladder_tier=forced_ladder_tier)
+                                     forced_ladder_tier=forced_ladder_tier, allow_fast=allow_fast)
 
     base_config = base_config_arg or default_base_config()
     if not os.path.exists(base_config):
@@ -318,6 +326,8 @@ def main():
     forced_ladder_tier = None
     allow_dirty = False
     readonly = False
+    allow_fast = False
+    set_model_target = None
     i = 0
     while i < len(args):
         a = args[i]
@@ -338,14 +348,14 @@ def main():
             allow_dirty = True
         elif a == "--readonly":
             readonly = True
+        elif a == "--allow-fast":
+            allow_fast = True
         elif a == "--set-model":
             i += 1
-            target = args[i] if i < len(args) else None
-            if not target:
+            set_model_target = args[i] if i < len(args) else None
+            if not set_model_target:
                 print("사용법: python cn_run.py --set-model <alias|slug>", file=sys.stderr)
                 sys.exit(2)
-            cmd_set_model(target, roster)
-            return
         elif a == "--reset-model":
             cmd_reset_model()
             return
@@ -373,19 +383,33 @@ def main():
             sys.exit(2)
         i += 1
 
+    if set_model_target is not None:
+        try:
+            cmd_set_model(set_model_target, roster, allow_fast=allow_fast)
+        except FastModelBlocked as e:
+            print(f"[차단] {e}", file=sys.stderr)
+            sys.exit(4)
+        return
+
     if prompt is None:
         print("사용법: python cn_run.py -p \"<지시>\" [--model <alias|slug>] [--tier <ladder>] "
-              "[--allow-dirty] [--readonly] | --set-model <alias|slug> | --reset-model | --list-models "
-              "| --autoscale on|off|status | --explain -p \"...\"",
+              "[--allow-dirty] [--readonly] [--allow-fast] | --set-model <alias|slug> [--allow-fast] "
+              "| --reset-model | --list-models | --autoscale on|off|status | --explain -p \"...\"",
               file=sys.stderr)
         sys.exit(2)
 
-    if explain_mode:
-        cmd_explain(prompt, roster, override, forced_ladder_tier=forced_ladder_tier)
-        return
+    try:
+        if explain_mode:
+            cmd_explain(prompt, roster, override, forced_ladder_tier=forced_ladder_tier,
+                        allow_fast=allow_fast)
+            return
 
-    cmd_run(prompt, roster, override, base_config_arg, extra_format,
-            forced_ladder_tier=forced_ladder_tier, allow_dirty=allow_dirty, readonly=readonly)
+        cmd_run(prompt, roster, override, base_config_arg, extra_format,
+                forced_ladder_tier=forced_ladder_tier, allow_dirty=allow_dirty, readonly=readonly,
+                allow_fast=allow_fast)
+    except FastModelBlocked as e:
+        print(f"[차단] {e}", file=sys.stderr)
+        sys.exit(4)
 
 
 if __name__ == "__main__":

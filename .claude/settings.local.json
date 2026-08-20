@@ -1,5 +1,5 @@
 {
   "model": "opusplan",
   "permissions": { "defaultMode": "acceptEdits" },
-  "effortLevel": "medium"
+  "effortLevel": "high"
 }

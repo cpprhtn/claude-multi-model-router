@@ -16,8 +16,8 @@
   },
   {
     "prompt": "explain the trade-off between these two caching strategies",
-    "expected": "opus",
-    "note": "trade-off 신호"
+    "expected": "sonnet",
+    "note": "trade-off는 OPUS_KW(terra 과다 승급)에서 SONNET_KW(mid=deepseek-flash)로 재배치(2026-08 2차 개편) — free(explain과 우연히 겹침)로 떨어뜨리기엔 기술적 신뢰도 필요, opus_hit보다 먼저 매치되어 sonnet 우선"
   },
   {
     "prompt": "동시성 이슈 해결 방법 알려줘",
@@ -31,8 +31,8 @@
   },
   {
     "prompt": "설계 방향을 설명해줘",
-    "expected": "opus",
-    "note": "경계 케이스 — free 신호(설명해)도 있지만 opus 키워드가 먼저 매치되어 우선"
+    "expected": "sonnet",
+    "note": "설계(단독)는 OPUS_KW에서 SONNET_KW(mid)로 재배치(2026-08 2차 개편) — free 신호(설명해)보다 sonnet_hit 체크가 먼저라 sonnet 우선"
   },
   {
     "prompt": "이 함수 리팩터링 해줘",
@@ -67,7 +67,17 @@
   {
     "prompt": "이 SQL 쿼리 최적화해줘",
     "expected": "sonnet",
-    "note": "경계 케이스 — code_hint(sql)만으로 sonnet, OPUS_KW('최적화 알고리즘')와는 불일치"
+    "note": "경계 케이스 — code_hint(sql)만으로 sonnet, SONNET_KW('최적화 알고리즘')와는 불일치(그냥 '최적화해줘'라 문구 자체는 안 걸림)"
+  },
+  {
+    "prompt": "이 캐시 무효화 로직, 왜 이렇게 짰어?",
+    "expected": "sonnet",
+    "note": "SONNET_KW('왜 이렇게') 신호(2026-08 2차 개편, 원래 OPUS_KW였다가 재배치)"
+  },
+  {
+    "prompt": "이 정렬 함수 최적화 알고리즘 좀 짜줘",
+    "expected": "sonnet",
+    "note": "SONNET_KW('최적화 알고리즘') 신호(2026-08 2차 개편, 원래 OPUS_KW였다가 재배치)"
   },
   {
     "prompt": "이 문단 요약해줘",

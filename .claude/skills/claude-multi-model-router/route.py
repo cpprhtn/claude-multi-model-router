@@ -65,6 +65,23 @@ API_URL = "https://openrouter.ai/api/v1/chat/completions"
 ROSTER_FILE = os.path.join(HERE, "cn_models.json")
 LADDER_TIERS = ("trivial", "light", "mid", "reason")
 
+# Claude "fast" 변형(예: claude-opus-5-fast)은 성능 동일·가격만 2배라 자동 선택 금지 대상.
+# 로스터 alias는 전부 non-fast로 관리되지만(resolve()의 로스터 외 직접 slug 경로를 노리는
+# --set-model/--model 수동 지정까지 막기 위한 최후 방어선).
+_CLAUDE_FAST_RE = re.compile(r"claude[\w.\-]*-fast\b", re.I)
+
+class FastModelBlocked(Exception):
+    """resolve()가 allow_fast=False 상태에서 Claude fast 슬러그를 만났을 때."""
+    def __init__(self, slug):
+        self.slug = slug
+        super().__init__(
+            f"'{slug}'는 Claude fast 변형입니다 — 동일 성능에 비용만 더 높습니다(대개 2배). "
+            f"사용자가 명시적으로 요구했고 확인까지 받았다면 --allow-fast를 붙여 재실행하세요."
+        )
+
+def is_claude_fast_slug(slug):
+    return bool(_CLAUDE_FAST_RE.search(slug or ""))
+
 # 상태 파일(sticky/autoscale)은 스킬 폴더 밖, 프로젝트 루트(cwd — .env와 같은 기준)에 둔다.
 # 스킬 폴더 안에 두면 degit 재설치 시 유실되고, 실수로 git에 개인 상태가 커밋될 위험이 있다.
 STATE_DIR = os.path.join(os.getcwd(), ".claude")
@@ -148,16 +165,25 @@ def write_autoscale(on):
     state["autoscale"] = bool(on)
     _write_state(state)
 
-def resolve(alias_or_slug, roster):
-    """반환: (slug, tier, note) — 로스터 alias면 매핑, 아니면 원문을 유료 slug로 취급."""
+def resolve(alias_or_slug, roster, allow_fast=False):
+    """반환: (slug, tier, note) — 로스터 alias면 매핑, 아니면 원문을 유료 slug로 취급.
+    결과 slug가 Claude fast 변형이면 allow_fast=True가 아닌 한 FastModelBlocked를 던진다
+    (로스터 alias 경유든 --set-model/--model 직접 slug 경유든 동일하게 적용)."""
     models = roster["models"]
     if alias_or_slug in models:
         entry = models[alias_or_slug]
-        return entry["slug"], entry["tier"], entry.get("note", "")
-    for entry in models.values():
-        if entry["slug"] == alias_or_slug:
-            return entry["slug"], entry["tier"], entry.get("note", "")
-    return alias_or_slug, "paid", "(로스터 외 직접 지정 slug)"
+        slug, tier, note = entry["slug"], entry["tier"], entry.get("note", "")
+    else:
+        slug = tier = note = None
+        for entry in models.values():
+            if entry["slug"] == alias_or_slug:
+                slug, tier, note = entry["slug"], entry["tier"], entry.get("note", "")
+                break
+        if slug is None:
+            slug, tier, note = alias_or_slug, "paid", "(로스터 외 직접 지정 slug)"
+    if is_claude_fast_slug(slug) and not allow_fast:
+        raise FastModelBlocked(slug)
+    return slug, tier, note
 
 def load_api_key():
     # 1) 환경변수
@@ -184,20 +210,25 @@ def load_api_key():
 # ─────────────────────────────────────────────────────────────
 # 고난도(opus) 신호: 깊은 추론/설계/증명/보안/동시성/복잡한 최적화
 OPUS_KW = [
-    "설계", "아키텍처", "architecture", "design a", "증명", "prove", "proof",
+    "아키텍처", "architecture", "증명", "prove", "proof",
     "race condition", "동시성", "concurrency", "deadlock", "교착",
     "보안 취약", "취약점", "vulnerabilit", "exploit", "threat model",
     "분산 시스템", "distributed system", "합의 알고리즘", "consensus",
-    "시간 복잡도", "복잡도 분석", "optimize the algorithm", "최적화 알고리즘",
-    "trade-off", "트레이드오프", "왜 이렇게", "근본 원인", "root cause",
+    "시간 복잡도", "복잡도 분석",
+    "근본 원인", "root cause",
     "전체 리팩터", "대규모 리팩터", "마이그레이션 전략", "migration strategy",
 ]
-# 중난도(sonnet) 신호: 코드 작성/수정/디버그/테스트/구조화된 작업
+# 중난도(sonnet) 신호: 코드 작성/수정/디버그/테스트/구조화된 작업.
+# 설계/trade-off/최적화류는 원래 OPUS_KW였다가(2026-08 1차 개편) 여기로 재배치(2차 개편) —
+# terra까지는 과하고 free(FREE_KW의 "설명해"/"explain"과 우연히 겹침)로 떨어뜨리기엔
+# 기술적 신뢰도가 필요해서, 딱 중간(mid=deepseek-flash) 착지가 맞다고 판단.
 SONNET_KW = [
     "리팩터", "refactor", "디버그", "debug", "버그", "bug", "고쳐", "fix",
     "구현", "implement", "함수 작성", "클래스 작성", "테스트 작성", "write test",
     "코드 리뷰", "code review", "리팩토링", "예외 처리", "에러 처리",
     "API 설계", "스키마", "schema", "타입", "제네릭", "정규식 만들", "알고리즘 짜",
+    "설계", "design a", "trade-off", "트레이드오프", "왜 이렇게",
+    "최적화 알고리즘", "optimize the algorithm",
 ]
 # 저난도(free) 신호: 단순 질의/번역/요약/설명/포맷
 FREE_KW = [

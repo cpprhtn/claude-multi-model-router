@@ -99,7 +99,7 @@ OpenRouter 키 발급이 부담이거나 외부 API 호출이 막힌 환경이�
 CMR=.claude/skills/claude-multi-model-router
 python $CMR/route.py --tier-only "이 코드 리팩터링 해줘"   # 분류 결과만 확인 (호출 없음, 키 불필요)
 python $CMR/cn_run.py --list-models                        # 사용 가능 모델 + 현재 active/sticky/오토스케일 상태 확인
-python $CMR/cn_run.py --set-model glm                       # 이후 cn 위임을 이 유료 모델로 고정
+python $CMR/cn_run.py --set-model terra                     # 이후 cn 위임을 이 유료 모델로 고정
 python $CMR/cn_run.py --reset-model                          # sticky 해제 (autoscale도 꺼져 있으면 cn 위임 자체가 비활성화)
 python $CMR/cn_run.py --autoscale on                        # OpenRouter 위임 켜기 + 난이도별 자동 선택(진짜 무료 포함)
 python $CMR/cn_run.py --explain -p "이 함수 이름 바꿔줘"    # 실제 호출 없이(크레딧 0) 지금 설정대로면 어떤 모델이 골라질지만 미리보기
@@ -112,7 +112,7 @@ python $CMR/cn_run.py --explain -p "이 함수 이름 바꿔줘"    # 실제 호
 기본 상태(설치 직후)에서는 OpenRouter를 전혀 쓰지 않습니다 — free 텍스트 생성은 Haiku 서브에이전트가, 단순·기계적 파일 편집은 Sonnet 서브에이전트가 처리합니다. Claude에게 아래처럼 말하면 그때부터 (route.py·cn_run.py 둘 다) 켜집니다:
 
 - **"오픈라우터 무료모델 써줘"** (= "항상 무료만 써, 등급 매기지 마") — `cn_run.py --set-model free`로 free에 고정합니다. 등급 판단 없이 항상 무료만 씁니다.
-- **"오토스케일 켜줘"** — `cn_run.py --autoscale on`. 위와는 다른 스위치입니다 — 작업 난이도에 따라 진짜 무료(trivial)부터 저가 유료(light) · 중간(mid) · 고성능(reason)까지 자동으로 등급을 매겨 고르므로, 어려운 작업이면 유료 모델도 씁니다. 상한(ceiling)을 넘는 고가 모델(Opus/Sol급)은 자동 선택 대상이 아닙니다.
+- **"오토스케일 켜줘"** — `cn_run.py --autoscale on`. 위와는 다른 스위치입니다 — 작업 난이도에 따라 진짜 무료(trivial)부터 저가 유료(light) · 중간(mid) · 고성능(reason)까지 자동으로 등급을 매겨 고르므로, 어려운 작업이면 유료 모델도 씁니다. 상한(ceiling)을 넘는 고가 모델(Opus/Fable/Sol급)은 자동 선택 대상이 아닙니다.
 - **"이번엔/앞으로 <모델>로"** — 특정 유료 모델을 1회 또는 계속 쓰고 싶을 때. `model-picker` 스킬로 역할별 추천을 대화형으로 고르거나, `cn_run.py --model` / `--set-model`을 직접 씁니다.
 - **"오픈라우터 그만 / 다시 Claude만"** — `cn_run.py --reset-model`(+ 오토스케일도 켜져 있었다면 `--autoscale off`)로 기본 상태(cn 위임 완전 비활성)로 되돌립니다.
 
@@ -179,6 +179,7 @@ python $CMR/cn_run.py --explain -p "이 함수 이름 바꿔줘"    # 실제 호
 | 설정을 바꿨는데 확장의 모델 드롭다운이 다시 덮어씀 | settings.json 적용 후에는 확장 UI의 모델 드롭다운을 건드리지 마세요 — 드롭다운 조작이 settings.json 설정을 덮어씁니다 |
 | 세션 중간에 CLAUDE.md/스킬 파일을 고쳤더니 그 턴이 갑자기 비쌈 | 프롬프트 캐시가 깨진 것입니다 — 스킬·CLAUDE.md 수정은 세션 밖(새 세션 시작 전)에서 하세요 |
 | 위임을 켰는데 결과가 이상함 | free 모델은 신뢰도가 낮습니다 — 항상 diff로 검토하고, 반복되면 `--set-model`로 더 나은 모델에 고정하거나 오토스케일을 꺼보세요 |
+| `--model`/`--set-model`에 Claude fast 변형(예: `claude-opus-5-fast`)을 지정했더니 차단됨 | 의도된 동작입니다 — fast 변형은 동일 성능에 비용만(대개 2배) 높아 기본 차단됩니다. 정말 필요하면 사용자에게 먼저 확인받은 뒤 `--allow-fast`를 붙여 재실행하세요 |
 
 더 자세한 설치·설정 이유는 [`references/setup.md`](.claude/skills/claude-multi-model-router/references/setup.md)에 있습니다.
 

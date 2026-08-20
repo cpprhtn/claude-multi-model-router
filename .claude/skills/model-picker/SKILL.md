@@ -23,10 +23,10 @@ claude-multi-model-router 스킬의 `cn_run.py`가 참조하는 `cn_models.json`
    - **오토스케일 켜기** → 난이도별 자동 전환(진짜 무료~유료), 상한 terra
    - **엑셀/오피스** → `roles.excel` (gemini)
    - **코딩 — 단순/기계적** → `roles.coding_simple` (deepseek-flash)
-   - **코딩 — 중간 난이도** → `roles.coding_mid` (glm)
+   - **코딩 — 중간 난이도** → `roles.coding_mid` (deepseek-flash)
    - **코딩 — 고난도/설계급** → `roles.coding_hard` (terra)
-   - **범용 대화/요약** → `roles.general` (flash-lite)
-   - **최고 품질(고가, 수동 전용)** → `manual_only` 모델 중 선택(opus/sol) — 별도 확인 질문으로 분리
+   - **범용 대화/요약** → `roles.general` (deepseek-flash)
+   - **최고 품질(고가, 수동 전용)** → `manual_only` 모델 중 선택(opus/fable/sol) — 별도 확인 질문으로 분리
    - **오토스케일 끄기**
    - **오픈라우터 완전히 끄기 (Claude만 쓰기)**
 3. 선택에 따라 실행 (반드시 프로젝트 루트에서, `cn_run.py`와 같은 규칙):
@@ -39,11 +39,12 @@ claude-multi-model-router 스킬의 `cn_run.py`가 참조하는 `cn_models.json`
 
 ## 비용 가드
 
-- `manual_only` 모델(opus/sol)이나 sticky 유료 고정, 오토스케일 on은 모두 **크레딧이 실제로 차감될 수 있는 설정**이다.
+- `manual_only` 모델(opus/fable/sol)이나 sticky 유료 고정, 오토스케일 on은 모두 **크레딧이 실제로 차감될 수 있는 설정**이다.
   이 세션에서 처음 유료 관련 설정을 켜기 직전, 사용자에게 한 줄 확인
   ("유료 모델 X로 고정합니다 / 오토스케일을 켭니다 — OpenRouter 크레딧이 차감될 수 있습니다, 진행할까요?")을 받는다.
 - `--set-model`/`--autoscale on` 자체는 호출이 아니라 설정이라 그 순간 크레딧이 나가지는 않는다 — 이후 cn 위임이 실행될 때 차감된다는 점을 안내에 포함.
 - `--reset-model`, `--autoscale off`, `--list-models`는 확인 없이 바로 실행 가능(비용 발생 없음).
+- **Claude fast 변형 금지(기본)**: 이 스킬의 alias(opus/fable/sonnet)는 전부 non-fast로 관리된다. 사용자가 "fast로"/"빠른 버전으로"처럼 fast를 명시하면, 곧바로 slug를 넘기지 말고 먼저 "fast는 동일 성능에 비용만(대개 2배) 높은데 그래도 쓸까요?"로 되물어 확인받는다. 확인 후에만 `cn_run.py --set-model <slug> --allow-fast`로 실행(안 그러면 `cn_run.py`가 `FastModelBlocked`로 자동 차단). fast를 언급하지 않으면 항상 non-fast alias 그대로 쓴다.
 
 ## 라우터 스킬과의 관계
 
