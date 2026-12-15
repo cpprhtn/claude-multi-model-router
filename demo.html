@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>claude-multi-model-router</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background: #0a0a0a;
+            color: #e0e0e0;
+            min-height: 100vh;
+        }
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 60px 24px;
+            text-align: center;
+        }
+        h1 {
+            font-size: 2.5rem;
+            font-weight: 700;
+            margin-bottom: 16px;
+            background: linear-gradient(135deg, #4f46e5, #7c3aed);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        .description {
+            font-size: 1.1rem;
+            color: #a0a0a0;
+            margin-bottom: 48px;
+            line-height: 1.6;
+        }
+        .cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 24px;
+            margin-bottom: 48px;
+        }
+        .card {
+            background: #1a1a1a;
+            border-radius: 12px;
+            padding: 28px 20px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 8px 15px rgba(0, 0, 0, 0.4);
+        }
+        .card h3 {
+            font-size: 1.25rem;
+            margin-bottom: 12px;
+            color: #ffffff;
+        }
+        .card p {
+            color: #888888;
+            line-height: 1.5;
+            font-size: 0.95rem;
+        }
+        .footer {
+            margin-top: 60px;
+            padding-top: 24px;
+            border-top: 1px solid #2a2a2a;
+            color: #666666;
+            font-size: 0.85rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>claude-multi-model-router</h1>
+        <p class="description">Continue CLI용 다중 모델 라우터 - 비용 절약과 자동 티어 라우팅으로 효율적인 AI 개발을 지원합니다.</p>
+        
+        <div class="cards">
+            <div class="card">
+                <h3>자동 티어 라우팅</h3>
+                <p>작업 난이도에 따라 적절한 모델 티어를 자동으로 선택하여 최적의 비용과 성능을 균형하게 제공합니다.</p>
+            </div>
+            
+            <div class="card">
+                <h3>OpenRouter 위임</h3>
+                <p>무료 모델을 자동으로 활용하거나, 필요시 유료 모델로 seamless하게 전환됩니다.</p>
+            </div>
+            
+            <div class="card">
+                <h3>비용 절약</h3>
+                <p>Claude 사용량을 최소화하면서 높은 품질의 응답을 확보할 수 있어 요금 부담을 크게 줄입니다.</p>
+            </div>
+        </div>
+        
+        <div class="footer">
+            claude-multi-model-router • Continue CLI Integration
+        </div>
+    </div>
+</body>
+</html>

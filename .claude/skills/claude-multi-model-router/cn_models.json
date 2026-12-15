@@ -1,5 +1,5 @@
 {
-  "_comment": "cn_run.py가 참조하는 선택 가능 모델 로스터. free가 기본값. 유료 slug는 openrouter list-models로 실재 확인 완료(2026-08-10 개편: deepseek-flash를 0731로 재지정하고 light/mid/general/coding_simple을 단일 워크호스로 통합, glm/deepseek-pro/luna/flash-lite 제거, opus를 5로 업그레이드, fable 추가). opus는 get-model로 재확인한 결과 초기엔 `claude-opus-5-fast`(Fast mode, 동일 성능에 가격 2배: $10/$50)를 잘못 넣었던 것을 발견해 `claude-opus-5`(base, $5/$25, 성능 동일)로 정정 — manual_only라 지연시간보다 비용이 우선. free_slug는 openrouter/free(공식 free 라우터, 살아있는 무료 모델 자동 선택) 사용 — 특정 free 모델(예: qwen/qwen3-coder:free)이 개별적으로 무응답(hang)에 빠지는 문제를 피하기 위함(2026-07-15 실측: qwen 무응답 확인, openrouter/free는 정상).",
+  "_comment": "cn_run.py가 참조하는 선택 가능 모델 로스터. free가 기본값. 유료 slug는 openrouter list-models로 실재 확인 완료(2026-09 v5 개편: deepseek-flash를 glm-flash(z-ai/glm-5.3-flash)로 교체하고 오토스케일 사다리 전체를 이 모델 하나로 통일 — Plan Mode 여부만 이분기 신호로 쓰고 trivial/light/mid/reason 세분화는 폐지. terra는 manual_only로 강등, fable은 5.1로 업그레이드, astra(gpt-6-astra) 신규 추가. sol은 승격시키지 않고 manual_only 유지 — Plan Mode 자동 교차검증 훅이 --model로 명시 호출하므로 사다리에 넣을 필요가 없다).",
   "default": "free",
   "free_slug": "openrouter/free",
   "models": {
@@ -8,10 +8,20 @@
       "tier": "free",
       "note": "기본, 비용 없음, 자동 라우팅(검증됨)"
     },
-    "deepseek-flash": {
-      "slug": "deepseek/deepseek-v4-flash-0731",
+    "ember": {
+      "slug": "meta/muse-ember-1.1:free",
+      "tier": "free",
+      "note": "Muse Ember 1.1 무료 변형 — 2026-12-15 테스트에서 파일 편집 도구 호출 실패(JSON 텍스트만 출력), 수동/텍스트용"
+    },
+    "ling": {
+      "slug": "inclusionai/ling-3.2-flash",
       "tier": "paid",
-      "note": "저가 워크호스, 오토스케일 light·mid·general 공용"
+      "note": "오토스케일 기본 워크호스(전 등급 공용), 2026-12-15 파일 편집 테스트 통과"
+    },
+    "glm-flash": {
+      "slug": "z-ai/glm-5.3-flash",
+      "tier": "paid",
+      "note": "이전 오토스케일 워크호스, 폴백/수동용"
     },
     "gemini": {
       "slug": "google/gemini-3.5-flash",
@@ -19,50 +29,63 @@
       "note": "엑셀/오피스 권장"
     },
     "sonnet": {
-      "slug": "anthropic/claude-sonnet-5",
+      "slug": "anthropic/claude-sonnet-5.5",
       "tier": "paid",
       "note": "균형(권장 유료)"
     },
     "terra": {
-      "slug": "openai/gpt-5.6-terra",
+      "slug": "openai/gpt-6.1-terra",
       "tier": "paid",
-      "note": "오토스케일 추론 상한"
+      "note": "구 오토스케일 모델, 수동 전용",
+      "manual_only": true
     },
     "fable": {
-      "slug": "anthropic/claude-fable-5",
+      "slug": "anthropic/claude-fable-5.2",
       "tier": "paid",
       "note": "최고 성능, 고가",
       "manual_only": true
     },
     "opus": {
-      "slug": "anthropic/claude-opus-5",
+      "slug": "anthropic/claude-opus-5.5",
       "tier": "paid",
       "note": "최고 성능, 고가",
       "manual_only": true
     },
     "sol": {
-      "slug": "openai/gpt-5.6-sol",
+      "slug": "openai/gpt-6.2-sol",
       "tier": "paid",
-      "note": "최고 코딩 성능, 고가",
+      "note": "최고 코딩 성능, 고가 — Plan Mode 자동 교차검증 전용",
+      "manual_only": true
+    },
+    "astra": {
+      "slug": "openai/gpt-6.3-astra",
+      "tier": "paid",
+      "note": "OpenAI 최상급, 고가 — 명시 요청 시만",
+      "manual_only": true
+    },
+    "neon": {
+      "slug": "google/gemini-4-neon",
+      "tier": "paid",
+      "note": "\"네온\"으로 요청 시 사용 — 오토스케일/역할 미배정",
       "manual_only": true
     }
   },
   "autoscale": {
-    "_comment": "route.classify() 티어 → ladder alias. free 티어는 다시 trivial(FREE_KW 명시 매치, 진짜 $0)과 light(그 외 free 판정, 저가 유료로 안전하게)로 나뉜다 — cn_run.py의 autoscale_pick() 참고. ceiling은 오토스케일이 절대 넘지 않는 상한(Terra) — manual_only 모델은 오토스케일 대상에서 원천 제외.",
-    "trivial": "free",
-    "light": "deepseek-flash",
-    "mid": "deepseek-flash",
-    "reason": "terra",
-    "ceiling": "terra"
+    "_comment": "v5: Plan Mode 여부가 유일한 분기 신호이고(Claude가 직접 판단, 스크립트는 관여 안 함), 그 외 위임은 전부 워크호스 하나로 수렴하도록 사다리 5칸을 전부 같은 값으로 통일했다. classify()는 여전히 동작하지만 어떤 티어를 반환해도 최종 모델이 같아지므로 결과에 영향이 없다 — 코드 변경 없이 데이터로만 무력화. (2026-12 v6: 워크호스를 glm-flash→ember→ling(inclusionai/ling-3.2-flash)로 교체 — ember는 파일 편집 도구 호출 실패로 탈락, ling은 편집 테스트 통과.)",
+    "trivial": "ling",
+    "light": "ling",
+    "mid": "ling",
+    "reason": "ling",
+    "ceiling": "ling"
   },
   "roles": {
-    "_comment": "model-picker 스킬 및 수동 추천이 참조하는 역할별 기본 alias.",
+    "_comment": "model-picker 스킬 및 수동 추천이 참조하는 역할별 기본 alias. 오토스케일과 무관 — 사용자가 대화형으로 sticky 고정할 때의 추천값.",
     "excel": "gemini",
     "office": "gemini",
-    "coding_simple": "deepseek-flash",
-    "coding_mid": "deepseek-flash",
-    "coding_hard": "terra",
-    "general": "deepseek-flash",
-    "reasoning": "terra"
+    "coding_simple": "ling",
+    "coding_mid": "ling",
+    "coding_hard": "sol",
+    "general": "ling",
+    "reasoning": "sol"
   }
 }

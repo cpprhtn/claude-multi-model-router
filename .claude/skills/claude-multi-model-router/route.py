@@ -65,6 +65,21 @@ API_URL = "https://openrouter.ai/api/v1/chat/completions"
 ROSTER_FILE = os.path.join(HERE, "cn_models.json")
 LADDER_TIERS = ("trivial", "light", "mid", "reason")
 
+
+def cwd_inside_skill_dir():
+    """cwd가 스킬 폴더 자체이거나 그 하위인지 검사(정상은 반대 — cwd=프로젝트 루트,
+    스킬 폴더는 그 하위). 실수로 스킬 폴더에서 실행하면 .env/상태 파일을 프로젝트
+    루트가 아니라 스킬 폴더 기준으로 찾아 위임이 조용히 실패한다 — 실측된 사례(스킬을
+    전역(~/.claude/skills/)에 설치해두고 그 폴더 안에서 명령을 친 경우, .cmr-state.json이
+    스킬 폴더 안에 잘못 생성되고 OPENROUTER_API_KEY도 못 찾아 매 위임이 실패, 결국
+    Claude가 매번 로컬로 처리하게 됨)."""
+    try:
+        cwd = os.path.normcase(os.path.normpath(os.getcwd()))
+        here = os.path.normcase(os.path.normpath(HERE))
+        return cwd == here or cwd.startswith(here + os.sep)
+    except OSError:
+        return False
+
 # Claude "fast" 변형(예: claude-opus-5-fast)은 성능 동일·가격만 2배라 자동 선택 금지 대상.
 # 로스터 alias는 전부 non-fast로 관리되지만(resolve()의 로스터 외 직접 slug 경로를 노리는
 # --set-model/--model 수동 지정까지 막기 위한 최후 방어선).
@@ -274,9 +289,11 @@ def classify(text):
 def autoscale_pick(prompt_text, roster):
     """반환: (alias, classify_tier, classify_reason) — classify() 결과를 autoscale
     ladder(trivial/light/mid/reason)에 매핑. classify()가 'free'를 반환한 경우, FREE_KW
-    (명시적 단순 질의 키워드)가 매치된 가장 확실한 케이스만 진짜 $0(trivial)로 보내고
-    나머지 free 판정은 light(저가 유료)로 — fallback(길이 기반) 판정까지 진짜 무료로
-    보내면 오분류 시 품질 리스크가 커진다. cn_run.py도 이 함수를 그대로 재사용한다."""
+    (명시적 단순 질의 키워드)가 매치된 가장 확실한 케이스만 trivial로, 나머지 free
+    판정은 light로 분기한다 — 이 세분화 로직 자체는 유지하지만, v5부터 `cn_models.json`의
+    ladder 4칸이 전부 같은 모델(ling)을 가리키도록 통일돼 있어 trivial/light 중
+    무엇으로 가든 실제로 호출되는 모델은 같다(과거엔 trivial만 진짜 $0 free였음 — 로스터를
+    다시 세분화하면 이 분기가 다시 의미를 가진다). cn_run.py도 이 함수를 그대로 재사용한다."""
     tier, reason = classify(prompt_text)
     ladder = roster["autoscale"]
     if tier == "opus":
@@ -292,9 +309,10 @@ def autoscale_pick(prompt_text, roster):
 def active_model(prompt_text=None, forced_ladder_tier=None):
     """cn_run.py의 sticky/autoscale 상태를 그대로 따라 실제로 호출할 모델을 정한다:
     sticky > forced_ladder_tier(Claude가 SKILL.md 표에서 이미 정한 --tier, classify() 건너뜀)
-    > (autoscale on이면) 난이도별 자동 선택(classify() 폴백) > free_slug. cn_run.py의
-    --set-model/--autoscale on/off와 상태 파일을 공유하므로, 사용자가 유료 모델에
-    고정했거나 오토스케일을 켰다면 route.py도 그 결과를 그대로 반영한다.
+    > (autoscale on이면) autoscale_pick(classify() 폴백, v5부터 결과와 무관하게 항상
+    같은 모델로 수렴) > free_slug. cn_run.py의 --set-model/--autoscale on/off와 상태
+    파일을 공유하므로, 사용자가 유료 모델에 고정했거나 오토스케일을 켰다면 route.py도
+    그 결과를 그대로 반영한다.
     반환: (slug, tier, note)"""
     roster = load_roster()
     sticky = read_sticky()
@@ -475,6 +493,9 @@ def main():
     if not api_key:
         msg = ("OPENROUTER_API_KEY 없음. 환경변수 설정 또는 프로젝트 루트의 "
                ".env 에 OPENROUTER_API_KEY=... 추가 필요 (https://openrouter.ai/keys)")
+        if cwd_inside_skill_dir():
+            msg += (f" — 지금 cwd({os.getcwd()})가 스킬 폴더 자체로 보입니다. 프로젝트 "
+                    f"루트(.env가 있는 디렉터리)에서 실행해야 키를 찾습니다.")
         if as_json:
             print(json.dumps({"tier": "free", "error": msg}, ensure_ascii=False, indent=2))
         else:

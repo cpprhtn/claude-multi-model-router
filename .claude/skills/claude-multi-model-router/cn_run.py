@@ -13,9 +13,9 @@ cn_run.py — cn CLI 위임 래퍼 (free 기본, 유료 모델 온디맨드 전�
 
 키 처리: 이 스크립트는 OpenRouter 키를 전혀 다루지 않는다. base.config.yaml의
   apiKey는 `${{ secrets.OPENROUTER_API_KEY }}`이고, cn이 실행 시점에
-  워크스페이스 루트 `.env`(cwd 기준, config 파일 자체의 위치와는 무관)에서
-  직접 해석한다. 그래서 **반드시 프로젝트 루트(= .env 가 있는 디렉터리)를
-  cwd로 두고 실행**해야 시크릿이 해석된다. 복제되는 임시 config에도 같은
+  프로세스 환경변수(기본 — 사용자 전역 OPENROUTER_API_KEY) 또는 워크스페이스
+  루트 `.env`(cwd 기준)에서 직접 해석한다. 기본은 전역 환경변수 방식이라
+  프로젝트 `.env`가 필요 없다(setup.md §5). 복제되는 임시 config에도 같은
   `${{ secrets... }}` 문구만 들어가므로 평문 키가 디스크 어디에도 새로 생기지 않는다.
 
 사용 (프로젝트 루트에서):
@@ -42,11 +42,13 @@ cn_run.py — cn CLI 위임 래퍼 (free 기본, 유료 모델 온디맨드 전�
                                                        #   명시적으로 fast를 요구했고 그 사실을 먼저 되물어
                                                        #   확인받은 경우에만 --allow-fast를 붙여 재실행한다.
 
-오토스케일(opt-in, 기본 off): 켜면 sticky 모델이 없을 때 route.py의 classify()로
-  난이도를 분류해 cn_models.json의 autoscale ladder(trivial/light/mid/reason)에서
-  모델을 자동 선택한다(trivial=진짜 $0 free, 나머지는 유료). 가성비 위주로 구성되어
-  있고, 추론이 필요한 경우도 ceiling(기본 terra)을 넘지 않는다 — opus/sol처럼
-  manual_only인 고가 모델은 오토스케일이 절대 자동 선택하지 않는다.
+오토스케일(opt-in, 기본 off): 켜면 sticky 모델이 없는 위임은 cn_models.json의
+  autoscale ladder(trivial/light/mid/reason)에서 모델을 고른다 — v5부터 이 사다리
+  4칸은 전부 같은 저가 워크호스(ling)를 가리키도록 통일돼 있어 route.py의
+  classify() 판정 결과와 무관하게 항상 같은 모델로 위임된다(세분화 폐지, 유료).
+  opus/fable/astra/terra처럼 manual_only인 고가 모델은 오토스케일이 절대 자동
+  선택하지 않는다 — sol도 manual_only지만 Plan Mode 자동 교차검증 훅이 --model로
+  명시 호출하는 별도 경로로만 쓰인다.
   --model/--set-model이 항상 우선한다.
 
 cn 위임 자체는 opt-in이다: 이 스크립트를 직접 호출하면(사람이 CLI로 치거나 Claude가
@@ -87,6 +89,7 @@ if HERE not in sys.path:
 from route import (  # noqa: E402 — route.py의 __main__ 블록은 실행 안 됨
     classify, FREE_KW, LADDER_TIERS, load_roster, read_sticky, write_sticky, clear_sticky,
     read_autoscale, write_autoscale, resolve, autoscale_pick, FastModelBlocked,
+    cwd_inside_skill_dir,
 )
 
 
@@ -191,11 +194,17 @@ def cmd_autoscale(action, roster):
         return
     if action == "on":
         write_autoscale(True)
-        print(f"[설정 완료] 오토스케일 on — cn 위임이 활성화됩니다. sticky 모델이 없으면 프롬프트 "
-              f"난이도에 따라 trivial={ladder.get('trivial')}(진짜 무료) / light={ladder.get('light')} / "
-              f"mid={ladder.get('mid')} / reason={ladder.get('reason')} 중 하나로 자동 전환합니다"
-              f"(상한={ladder.get('ceiling')}, manual_only 모델은 자동 선택 대상 아님). trivial 이외에는 "
-              f"OpenRouter 크레딧이 차감될 수 있습니다. 끄려면: python cn_run.py --autoscale off")
+        rungs = [ladder.get(k) for k in ("trivial", "light", "mid", "reason")]
+        if len(set(rungs)) == 1:
+            print(f"[설정 완료] 오토스케일 on — cn 위임이 활성화됩니다. sticky 모델이 없으면 항상 "
+                  f"'{rungs[0]}'로 위임합니다(난이도 세분화 없음, manual_only 모델은 자동 선택 대상 아님). "
+                  f"OpenRouter 크레딧이 차감될 수 있습니다. 끄려면: python cn_run.py --autoscale off")
+        else:
+            print(f"[설정 완료] 오토스케일 on — cn 위임이 활성화됩니다. sticky 모델이 없으면 프롬프트 "
+                  f"난이도에 따라 trivial={ladder.get('trivial')} / light={ladder.get('light')} / "
+                  f"mid={ladder.get('mid')} / reason={ladder.get('reason')} 중 하나로 자동 전환합니다"
+                  f"(상한={ladder.get('ceiling')}, manual_only 모델은 자동 선택 대상 아님). "
+                  f"OpenRouter 크레딧이 차감될 수 있습니다. 끄려면: python cn_run.py --autoscale off")
         return
     if action == "off":
         write_autoscale(False)
@@ -231,7 +240,32 @@ def cmd_reset_model():
     clear_sticky()
     print("[설정 완료] sticky 모델 고정을 해제했습니다. autoscale이 꺼져 있다면 cn 위임 자체가 "
           "비활성 상태(기본값 — 단순 편집도 Claude가 직접/서브에이전트로 처리)로 돌아갑니다. "
-          "autoscale이 켜져 있다면 난이도별 자동 선택으로 돌아갑니다.")
+          "autoscale이 켜져 있다면 오토스케일 기본값(Plan Mode 외엔 ling)으로 돌아갑니다.")
+
+
+def _est_tokens(byte_len):
+    """대략적인 토큰 추정치 — 정밀 계산이 아니라 KPI 오더 감(4바이트/토큰) 참고용."""
+    return max(1, round(byte_len / 4))
+
+
+def _run_cn_captured(cmd):
+    """cn을 출력 캡처 모드로 실행하고 (returncode, stdout, stderr)를 반환한다.
+    Windows npm 배치 스텁 우회(node 직접 호출) 경로는 기존 로직 그대로 유지."""
+    if os.name == "nt":
+        node_cmd = _resolve_node_direct_invocation(cmd[0])
+        argv = (node_cmd + cmd[1:]) if node_cmd else None
+        if argv is not None:
+            result = subprocess.run(argv, capture_output=True, text=True,
+                                     encoding="utf-8", errors="replace")
+        else:
+            # cn.js를 못 찾으면 기존 cmd.exe 경로로 폴백(따옴표 없는 프롬프트에서만 안전).
+            result = subprocess.run(subprocess.list2cmdline(cmd), shell=True,
+                                     capture_output=True, text=True,
+                                     encoding="utf-8", errors="replace")
+    else:
+        result = subprocess.run(cmd, capture_output=True, text=True,
+                                 encoding="utf-8", errors="replace")
+    return result.returncode, result.stdout or "", result.stderr or ""
 
 
 def cmd_run(prompt, roster, override, base_config_arg, extra_format,
@@ -277,28 +311,31 @@ def cmd_run(prompt, roster, override, base_config_arg, extra_format,
     if extra_format:
         cmd += ["--format", extra_format]
 
-    if os.name == "nt":
-        # Windows npm 글로벌 설치는 cn.cmd(배치 스텁)라 CreateProcess가 직접 실행 못 해
-        # cmd.exe(shell=True)를 거쳐야 한다고 알려져 있었으나, 그 경로는 실측 결과 버그가
-        # 있다: 프롬프트에 큰따옴표(")가 하나라도 있으면(리뷰 요청 텍스트에는 흔함)
-        # list2cmdline이 CreateProcess 인자 파싱용으로 이스케이프해도 cmd.exe 자체의
-        # 명령줄 파싱(따옴표 추적)이 그 지점에서 깨져, 이후 내용(예: C++ 코드의 `&` 참조
-        # 연산자)이 셸 메타문자로 해석되면서 실제 모델에는 프롬프트가 잘리거나 아예
-        # 전달되지 않았다(모델 무관 — opus/sol/terra 전부 재현, cn을 직접 호출하면
-        # 항상 성공하는 것으로 확인). 그래서 cn.cmd가 감싸는 실제 진입점
-        # (node_modules/@continuedev/cli/dist/cn.js)을 node.exe로 직접 호출해
-        # cmd.exe 자체를 경유하지 않는다 — shell=False + argv 리스트라 Python이
-        # CreateProcess용으로만 인자를 인코딩하고, cmd.exe의 셸 메타문자 재해석이 없다.
-        node_cmd = _resolve_node_direct_invocation(cn_path)
-        if node_cmd:
-            result = subprocess.run(node_cmd + cmd[1:])
-        else:
-            # cn.js를 못 찾으면(설치 구조가 다른 경우) 기존 cmd.exe 경로로 폴백한다 —
-            # 프롬프트에 큰따옴표가 없을 때는 문제없이 동작한다.
-            result = subprocess.run(subprocess.list2cmdline(cmd), shell=True)
-    else:
-        result = subprocess.run(cmd)
-    sys.exit(result.returncode)
+    # 캡처 모드로 실행 — stdout 크기를 알아야 [parent-return] KPI를 찍을 수 있다.
+    # Windows 경로(node 직접 호출/폴백)는 기존 커맨드 그대로, 캡처만 추가.
+    returncode, cn_stdout, cn_stderr = _run_cn_captured(cmd)
+    if cn_stderr:
+        sys.stderr.write(cn_stderr)
+    sys.stdout.write(cn_stdout)
+    parent_return_bytes = len(cn_stdout.encode("utf-8"))
+
+    # git diff stat — --auto(파일 편집)에서만, best-effort(git 없거나 실패해도 조용히 스킵).
+    # readonly는 파일을 안 건드리므로 대상 없음.
+    if not readonly:
+        try:
+            diffstat = subprocess.run(
+                ["git", "diff", "--stat"], capture_output=True, text=True,
+                encoding="utf-8", errors="replace", timeout=10, check=False,
+            )
+            if diffstat.returncode == 0 and diffstat.stdout.strip():
+                print(f"[diff] {diffstat.stdout.strip()}", file=sys.stderr)
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+    print(f"[parent-return] {parent_return_bytes}B (~{_est_tokens(parent_return_bytes)}tok 추정, "
+          f"4B/tok 근사)", file=sys.stderr)
+
+    sys.exit(returncode)
 
 
 def _resolve_node_direct_invocation(cn_cmd_path):
@@ -317,6 +354,11 @@ def _resolve_node_direct_invocation(cn_cmd_path):
 def main():
     args = sys.argv[1:]
     roster = load_roster()
+    if cwd_inside_skill_dir():
+        print(f"[경고] cwd({os.getcwd()})가 스킬 폴더 자체로 보입니다 — 프로젝트 루트가 아닌 "
+              f"여기서 실행하면 .env/상태 파일(.cmr-state.json)을 못 찾거나 엉뚱한 곳에 만들어 "
+              f"위임이 조용히 실패할 수 있습니다(실측된 사례). 프로젝트 루트(.env가 있는 "
+              f"디렉터리)에서 실행하세요.", file=sys.stderr)
 
     override = None
     prompt = None
@@ -393,7 +435,8 @@ def main():
 
     if prompt is None:
         print("사용법: python cn_run.py -p \"<지시>\" [--model <alias|slug>] [--tier <ladder>] "
-              "[--allow-dirty] [--readonly] [--allow-fast] | --set-model <alias|slug> [--allow-fast] "
+              "[--allow-dirty] [--readonly] [--allow-fast] "
+              "| --set-model <alias|slug> [--allow-fast] "
               "| --reset-model | --list-models | --autoscale on|off|status | --explain -p \"...\"",
               file=sys.stderr)
         sys.exit(2)

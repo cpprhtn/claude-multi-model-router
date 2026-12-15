@@ -129,4 +129,4 @@
     "expected": "free",
     "note": "경계 케이스 — 길이>4000, 고난도 신호 없음 → free long_context"
   }
-]
+]
