@@ -7,6 +7,10 @@ description: Route dev tasks ("수정/구현/리팩터/디버그해줘", fix/imp
 
 전제: `opusplan` → 플랜=Opus, 실행=Sonnet. Opus 미보유 요금제는 플랜도 자동 Sonnet 강등 — 종량제 비용差: setup.md §6.
 
+## 스크립트 호출 (전역 설치 기준)
+
+`route.py`/`cn_run.py`는 `~/.claude/skills/claude-multi-model-router/`에 있다 — 아래 표의 이름은 줄임말이라, 실제로는 항상 전체 경로로, 프로젝트 루트(cwd)에서 호출한다: `python ~/.claude/skills/claude-multi-model-router/cn_run.py -p "..."` (이름만 치면 "No such file"). 특정 모델 지정은 `cn_run.py --model <alias> -p "..."` — `--auto` 옵션은 필요 없다(기본이 파일 편집, 읽기 전용만 `--readonly`). Python이 있으면 `cn --auto ...`를 직접 치지 않는다 — 모델 지정·sticky·오토스케일이 전부 무시된다(그건 Python 없을 때의 폴백, references/cn.md).
+
 ## 티어 판정
 
 기본은 Claude 모델끼리만 스케일링, OpenRouter는 sticky/autoscale 켜기 전까지 미개입(공통 스위치). lite 설치(스크립트 없음)면 ON 열 무시, 항상 OFF — 호출 전 파일 존재 확인.

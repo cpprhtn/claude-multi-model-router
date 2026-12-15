@@ -24,7 +24,7 @@ ROUTE_PY = os.path.join(REPO_ROOT, ".claude", "skills", "claude-multi-model-rout
 def run_tier_only(prompt):
     result = subprocess.run(
         [sys.executable, ROUTE_PY, "--tier-only", "--json", prompt],
-        capture_output=True, text=True, timeout=30,
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
     )
     if result.returncode != 0:
         raise RuntimeError(f"route.py --tier-only 실패(exit={result.returncode}): {result.stderr}")

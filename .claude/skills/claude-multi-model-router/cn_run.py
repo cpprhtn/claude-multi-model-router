@@ -420,6 +420,8 @@ def main():
         elif a == "--format":
             i += 1
             extra_format = args[i] if i < len(args) else "json"
+        elif a == "--auto":
+            pass  # cn의 --auto는 기본 동작(readonly가 아니면 항상 --auto) — 습관적으로 붙여도 오류 내지 않는다
         else:
             print(f"[오류] 알 수 없는 옵션: {a}", file=sys.stderr)
             sys.exit(2)

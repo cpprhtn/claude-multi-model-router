@@ -1,5 +1,19 @@
 # Changelog
 
+## v6 — 워크호스 ling 교체, 로스터 갱신, 전역 설치 기준 정리 (2026-12)
+
+### 변경
+
+- **오토스케일 워크호스 `glm-flash` → `ling`**(`inclusionai/ling-3.2-flash`, $0.30/$0.90 per M). 사다리 5칸과 `roles`(coding_simple/coding_mid/general)가 모두 `ling`. 같은 파일 생성 테스트에서 `ling`은 도구 호출로 실제 파일을 만들었고(실행 `ok` 확인), 후보였던 `ember`(`meta/muse-ember-1.1:free`)는 파일을 만들지 않고 JSON 텍스트만 출력해 탈락(수동용 별칭으로만 유지). `glm-flash`는 폴백/수동용으로 남김.
+- **로스터 버전 갱신**(OpenRouter `/models` 실재 확인): `sonnet`→5.5, `opus`→5.5, `fable`→5.2, `astra`→`gpt-6.3-astra`, `terra`→`gpt-6.1-terra`, `sol`→`gpt-6.2-sol`. 신규 `neon`(`google/gemini-4-neon`, manual_only), `ember`(수동용).
+- **전역 설치 기준 문서화**: 키는 사용자 환경변수 `OPENROUTER_API_KEY`가 기본(프로젝트 `.env` 불필요, 등록 후 Claude Code 재시작 필요). `SKILL.md`에 "스크립트 호출" 절 추가 — 스크립트는 전체 경로로 프로젝트 루트에서 호출, 특정 모델은 `cn_run.py --model`, Python이 있으면 `cn --auto` 직접 호출 금지.
+
+### 버그 수정
+
+- **`cn_run.py --auto`가 "알 수 없는 옵션"으로 거부되던 문제** — 기본 동작이 이미 `--auto`이므로 아무 일도 하지 않는 옵션으로 허용.
+- **`tests/run_tier_cases.py`가 한글 Windows(cp949)에서 `UnicodeDecodeError`로 죽던 문제** — 서브프로세스 출력을 UTF-8로 디코딩.
+- 컴파일 캐시(`__pycache__/*.pyc`)를 저장소 추적에서 제거.
+
 ## v5 — Plan Mode 이분기 라우팅 (세분화 폐지, glm-flash 통일)
 
 ### 배경

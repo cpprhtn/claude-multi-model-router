@@ -19,11 +19,11 @@ opusplan을 몰라도 상관없습니다 — 이 스킬을 얹는 순간 그 아
 
 ## 티어 구조
 
-기본값은 **Claude 모델끼리만 스케일링**합니다 — OpenRouter는 `route.py`(텍스트 생성)든 `cn_run.py`(파일 편집)든 명시적으로 켜기 전까지 절대 자동으로 개입하지 않습니다(둘은 같은 스위치를 공유). 굵직한 설계는 플랜 모드(Opus), 짧은 코드/질의는 메인 세션(Sonnet), 파일 수정과 탐색·요약은 각각 서브에이전트가 처리하는 게 기본이고, OpenRouter를 켜면 분기가 딱 둘로 나뉩니다 — **플랜 모드로 갈 만큼 큰 설계 작업**은 로컬 Opus로 처리하면서 위임이 켜져 있으면 `sol`로 자동 교차검증하고, **그 외 전부**는 난이도 세분화 없이 `glm-flash` 하나로 위임됩니다.
+기본값은 **Claude 모델끼리만 스케일링**합니다 — OpenRouter는 `route.py`(텍스트 생성)든 `cn_run.py`(파일 편집)든 명시적으로 켜기 전까지 절대 자동으로 개입하지 않습니다(둘은 같은 스위치를 공유). 굵직한 설계는 플랜 모드(Opus), 짧은 코드/질의는 메인 세션(Sonnet), 파일 수정과 탐색·요약은 각각 서브에이전트가 처리하는 게 기본이고, OpenRouter를 켜면 분기가 딱 둘로 나뉩니다 — **플랜 모드로 갈 만큼 큰 설계 작업**은 로컬 Opus로 처리하면서 위임이 켜져 있으면 `sol`로 자동 교차검증하고, **그 외 전부**는 난이도 세분화 없이 `ling` 하나로 위임됩니다.
 
 전체 판정표(OFF/ON 각 열의 정확한 실행처)는 SKILL.md가 원본입니다 — README에 별도 표를 두면 둘이 따로 놀 위험이 있어 여기서는 링크만 둡니다: [`.claude/skills/claude-multi-model-router/SKILL.md`](.claude/skills/claude-multi-model-router/SKILL.md).
 
-OpenRouter를 켜려면 "오픈라우터 무료모델 써줘"(등급 없이 항상 free 고정) 또는 "오토스케일 켜줘"(Plan Mode 갈 만큼 큰 설계면 로컬 Opus+sol 교차검증, 그 외엔 항상 glm-flash)라고 말하면 됩니다 — 자세한 내용은 아래 "OpenRouter 위임 켜기" 참고.
+OpenRouter를 켜려면 "오픈라우터 무료모델 써줘"(등급 없이 항상 free 고정) 또는 "오토스케일 켜줘"(Plan Mode 갈 만큼 큰 설계면 로컬 Opus+sol 교차검증, 그 외엔 항상 ling)라고 말하면 됩니다 — 자세한 내용은 아래 "OpenRouter 위임 켜기" 참고.
 
 ## 구성 요소
 
@@ -58,7 +58,7 @@ OpenRouter를 켜려면 "오픈라우터 무료모델 써줘"(등급 없이 항�
                               모델 로스터는 cn_models.json).
       cn_models.json           — route.py·cn_run.py가 공유하는 모델 로스터(free/paid, autoscale, roles).
       base.config.yaml         — `cn` CLI 기본 설정(free 모델).
-      .env.example             — 프로젝트 루트 `.env` 만들 때 복사할 템플릿(플레이스홀더 키만 있음).
+      .env.example             — (선택) 프로젝트별 키를 쓸 때만 루트 `.env`로 복사할 템플릿. 기본은 전역 환경변수라 불필요.
       references/setup.md      — 1회 설치/설정 가이드.
       references/cn.md         — `cn` 위임 상세 가이드(헤드리스 패턴, 모델 전환, 폴백, 안전망).
     model-picker/
@@ -78,10 +78,19 @@ npx degit cpprhtn/claude-multi-model-router/.claude/skills/model-picker .claude/
 
 (Node/npm만 있으면 OS 무관하게 동일하게 동작합니다 — `cn` CLI도 어차피 npm 패키지라 Node는 이미 있어야 합니다.) `npx`를 쓰고 싶지 않다면 저장소를 통째로 `git clone`한 뒤 `.claude/skills/` 안의 두 폴더만 프로젝트로 복사해도 결과는 같습니다.
 
-그다음 Claude Code에게 **"이 스킬 세팅해줘"**라고 말하면 됩니다 — `cn` CLI 설치 확인, 프로젝트 루트 `.env`/`.gitignore` 생성(스킬 폴더의 `.env.example`을 템플릿으로 사용, 키는 직접 물어봄), CLAUDE.md 라우팅 앵커 추가, `~/.claude/settings.json` 설정까지 Claude가 직접 확인하고 처리합니다. 이미 진행 중인 프로젝트라 CLAUDE.md·settings.json에 기존 내용이 있어도 덮어쓰지 않고 필요한 부분만 병합합니다(전역 설정 변경 전에는 먼저 확인을 구합니다). 물론 직접 하고 싶다면 아래 순서를 손으로 따라 해도 됩니다:
+**전역 설치(여러 프로젝트에서 공용)**를 원하면 같은 폴더를 `~/.claude/skills/` 아래에 받으면 됩니다(Windows는 `%USERPROFILE%\.claude\skills\`):
+
+```bash
+npx degit cpprhtn/claude-multi-model-router/.claude/skills/claude-multi-model-router ~/.claude/skills/claude-multi-model-router
+npx degit cpprhtn/claude-multi-model-router/.claude/skills/model-picker ~/.claude/skills/model-picker
+```
+
+전역 설치에서는 스크립트를 항상 전체 경로(`python ~/.claude/skills/claude-multi-model-router/cn_run.py ...`)로, 프로젝트 루트에서 호출합니다. 상태 파일은 그래도 프로젝트별(`.claude/.cmr-state.json`)입니다.
+
+그다음 Claude Code에게 **"이 스킬 세팅해줘"**라고 말하면 됩니다 — `cn` CLI 설치 확인, `OPENROUTER_API_KEY` 전역 환경변수 확인(없으면 등록 방법 안내 — 프로젝트 `.env`는 만들지 않음), CLAUDE.md 라우팅 앵커 추가, `~/.claude/settings.json` 설정까지 Claude가 직접 확인하고 처리합니다. 이미 진행 중인 프로젝트라 CLAUDE.md·settings.json에 기존 내용이 있어도 덮어쓰지 않고 필요한 부분만 병합합니다(전역 설정 변경 전에는 먼저 확인을 구합니다). 물론 직접 하고 싶다면 아래 순서를 손으로 따라 해도 됩니다:
 
 1. `cn` CLI 설치: `npm install -g @continuedev/cli`
-2. 프로젝트 루트 `.env`에 `OPENROUTER_API_KEY=...` 추가 — 키는 [openrouter.ai/keys](https://openrouter.ai/keys)에서 무료 발급. 루트 `.gitignore`에 `.env`가 포함돼 있는지 확인. (스킬을 전역 설치해 여러 프로젝트에서 쓴다면 프로젝트마다 `.env`를 만드는 대신 OS 환경변수로 한 번만 등록하는 대안도 있음 — setup.md §5 참고.)
+2. `OPENROUTER_API_KEY`를 사용자 환경변수로 한 번 등록 — 키는 [openrouter.ai/keys](https://openrouter.ai/keys)에서 무료 발급. Windows는 `setx OPENROUTER_API_KEY "<키>"` 후 **Claude Code를 완전히 재시작**(이미 떠 있는 프로세스는 새 환경변수를 못 읽음), macOS/Linux는 셸 프로필에 `export`. 모든 프로젝트가 공용이라 프로젝트 `.env`는 필요 없습니다. 프로젝트마다 다른 키가 꼭 필요할 때만 루트 `.env`(+ `.gitignore`) 방식 — setup.md §5 참고.
 3. (권장) CLAUDE.md에 라우팅 앵커 추가 — 스킬이 키워드 운에 의존하지 않고 항상 먼저 적용되도록.
 4. (선택) `~/.claude/settings.json`에 `model: "opusplan"` / `permissions.defaultMode: "auto"` 설정(`effortLevel`은 의도적으로 안 건드림 — setup.md §1 참고).
 
@@ -93,32 +102,32 @@ OpenRouter 키 발급이 부담이거나 외부 API 호출이 막힌 환경이�
 
 설치 후에는 평소처럼 Claude에게 요청하면 됩니다 — 별도 명령 없이 SKILL.md의 티어 판정이 자동 적용됩니다.
 
-수동으로 확인·조작하고 싶을 때(항상 프로젝트 루트에서 실행 — `cn_run.py`가 루트 `.env`에서 키를 찾기 때문. 아래 `python`은 Windows는 그대로, macOS·일부 Linux 배포판은 `python3`로 실행해야 할 수 있습니다):
+수동으로 확인·조작하고 싶을 때(항상 프로젝트 루트에서 실행 — sticky/오토스케일 상태 파일(`.claude/.cmr-state.json`)이 cwd 기준이기 때문. 아래 `python`은 Windows는 그대로, macOS·일부 Linux 배포판은 `python3`로 실행해야 할 수 있습니다):
 
 ```bash
-CMR=.claude/skills/claude-multi-model-router
+CMR=.claude/skills/claude-multi-model-router   # 전역 설치면 CMR=~/.claude/skills/claude-multi-model-router
 python $CMR/route.py --tier-only "이 코드 리팩터링 해줘"   # 분류 결과만 확인 (호출 없음, 키 불필요)
 python $CMR/cn_run.py --list-models                        # 사용 가능 모델 + 현재 active/sticky/오토스케일 상태 확인
 python $CMR/cn_run.py --set-model sol                        # 이후 cn 위임을 이 유료 모델로 고정
 python $CMR/cn_run.py --reset-model                          # sticky 해제 (autoscale도 꺼져 있으면 cn 위임 자체가 비활성화)
-python $CMR/cn_run.py --autoscale on                        # OpenRouter 위임 켜기(Plan Mode 외엔 전부 glm-flash로 통일)
+python $CMR/cn_run.py --autoscale on                        # OpenRouter 위임 켜기(Plan Mode 외엔 전부 ling로 통일)
 python $CMR/cn_run.py --explain -p "이 함수 이름 바꿔줘"    # 실제 호출 없이(크레딧 0) 지금 설정대로면 어떤 모델이 골라질지만 미리보기
 ```
 
-`--tier-only`는 `classify()`의 내부 분류 힌트만 보는 용도(호출 없음)입니다 — v5부터 오토스케일이 켜져 있으면 이 힌트와 무관하게 결과가 항상 `glm-flash`라서, 위임 시 `--tier`를 굳이 지정할 필요가 없습니다(그냥 `cn_run.py -p "..."`). `--tier trivial|light|mid|reason`은 과거 세분화 사다리의 흔적으로 CLI에는 여전히 남아있지만(하위 호환), 최상급 모델(fable/astra/opus)이 필요하면 `--tier`가 아니라 `--set-model`로 직접 지정합니다. `--explain`은 크레딧을 전혀 쓰지 않으므로, 오토스케일이나 sticky를 처음 만져볼 때 먼저 이걸로 확인해보는 걸 권장합니다.
+`--tier-only`는 `classify()`의 내부 분류 힌트만 보는 용도(호출 없음)입니다 — v5부터 오토스케일이 켜져 있으면 이 힌트와 무관하게 결과가 항상 `ling`라서, 위임 시 `--tier`를 굳이 지정할 필요가 없습니다(그냥 `cn_run.py -p "..."`). `--tier trivial|light|mid|reason`은 과거 세분화 사다리의 흔적으로 CLI에는 여전히 남아있지만(하위 호환), 최상급 모델(fable/astra/opus)이 필요하면 `--tier`가 아니라 `--set-model`로 직접 지정합니다. `--explain`은 크레딧을 전혀 쓰지 않으므로, 오토스케일이나 sticky를 처음 만져볼 때 먼저 이걸로 확인해보는 걸 권장합니다.
 
 ## OpenRouter 위임 켜기
 
 기본 상태(설치 직후)에서는 OpenRouter를 전혀 쓰지 않습니다 — free 텍스트 생성은 Haiku 서브에이전트가, 단순·기계적 파일 편집은 Sonnet 서브에이전트가 처리합니다. Claude에게 아래처럼 말하면 그때부터 (route.py·cn_run.py 둘 다) 켜집니다:
 
 - **"오픈라우터 무료모델 써줘"** (= "항상 무료만 써, 등급 매기지 마") — `cn_run.py --set-model free`로 free에 고정합니다. 등급 판단 없이 항상 무료만 씁니다.
-- **"오토스케일 켜줘"** — `cn_run.py --autoscale on`. 위와는 다른 스위치입니다 — **플랜 모드로 갈 만큼 큰 설계 작업**은 로컬 Opus로 처리하면서 `sol`로 자동 교차검증하고, **그 외 모든 위임**은 난이도 세분화 없이 `glm-flash` 하나로 통일해서 씁니다(v5부터). 최상급 모델(Opus/Fable/Astra급)은 자동 선택 대상이 아닙니다.
+- **"오토스케일 켜줘"** — `cn_run.py --autoscale on`. 위와는 다른 스위치입니다 — **플랜 모드로 갈 만큼 큰 설계 작업**은 로컬 Opus로 처리하면서 `sol`로 자동 교차검증하고, **그 외 모든 위임**은 난이도 세분화 없이 `ling` 하나로 통일해서 씁니다(v5부터). 최상급 모델(Opus/Fable/Astra급)은 자동 선택 대상이 아닙니다.
 - **"이번엔/앞으로 <모델>로"** — 특정 유료 모델을 1회 또는 계속 쓰고 싶을 때. `model-picker` 스킬로 역할별 추천을 대화형으로 고르거나, `cn_run.py --model` / `--set-model`을 직접 씁니다.
 - **"오픈라우터 그만 / 다시 Claude만"** — `cn_run.py --reset-model`(+ 오토스케일도 켜져 있었다면 `--autoscale off`)로 기본 상태(cn 위임 완전 비활성)로 되돌립니다.
 
 `openrouter/free`는 OpenRouter 공식 free 라우터로, 그 순간 살아있는 무료 모델 중에서 자동으로 골라 호출합니다. 특정 free 모델(`qwen/qwen3-coder:free` 등)을 직접 고정하면 그 모델이 일시적으로 무응답 상태일 때 위임이 통째로 멈추는 문제가 있어(실측 확인), 개별 모델을 하드코딩한 폴백 체인 대신 자동 라우터를 씁니다.
 
-유료 모델은 같은 OpenRouter API 키로 호출되며 실제 크레딧이 차감됩니다("항상 무료만" 고정 제외 — 오토스케일은 v5부터 항상 유료 `glm-flash`를 씁니다). 세션에서 처음 유료 모델을 쓸 때는 Claude가 한 줄로 확인을 구하고 진행합니다.
+유료 모델은 같은 OpenRouter API 키로 호출되며 실제 크레딧이 차감됩니다("항상 무료만" 고정 제외 — 오토스케일은 v5부터 항상 유료 `ling`를 씁니다). 세션에서 처음 유료 모델을 쓸 때는 Claude가 한 줄로 확인을 구하고 진행합니다.
 
 ## 따라 해보기
 
@@ -153,7 +162,7 @@ python $CMR/cn_run.py --explain -p "이 함수 이름 바꿔줘"    # 실제 호
 ```
 나: 이 파일 요약해줘
 ```
-→ Plan Mode급은 아닌 짧은 작업 — `glm-flash`로 위임(유료, 저가). 이 세션 첫 유료 호출이라면 진행 여부를 먼저 확인합니다.
+→ Plan Mode급은 아닌 짧은 작업 — `ling`으로 위임(유료, 저가). 이 세션 첫 유료 호출이라면 진행 여부를 먼저 확인합니다.
 
 ```
 나: 이 모듈 동시성 구조를 재설계해줘
@@ -174,7 +183,8 @@ python $CMR/cn_run.py --explain -p "이 함수 이름 바꿔줘"    # 실제 호
 | 증상 | 원인/해결 |
 |---|---|
 | `cn: command not found` | `npm install -g @continuedev/cli`가 안 됐거나 npm 전역 bin이 PATH에 없음. `cn --version`으로 먼저 확인 |
-| `OPENROUTER_API_KEY 없음` 오류 | 프로젝트 루트(= `.env`가 있어야 하는 위치)에서 실행 중인지 확인. cwd가 다르면 키를 못 찾습니다 |
+| `OPENROUTER_API_KEY 없음` 오류 | 사용자 환경변수 `OPENROUTER_API_KEY`가 등록돼 있는지 확인하고, 방금 등록했다면 **Claude Code를 완전히 재시작**하세요(떠 있던 프로세스는 못 읽습니다). 프로젝트별 `.env` 방식이면 프로젝트 루트에서 실행 중인지 확인 |
+| `can't open file ...route.py`/`cn_run.py` (No such file) | 스크립트는 스킬 폴더 안에 있습니다. 전역 설치면 `python ~/.claude/skills/claude-multi-model-router/cn_run.py ...`처럼 **전체 경로**로, 프로젝트 루트에서 호출하세요 |
 | VS Code Claude Code 확장에서 `/model`, `/effort`가 안 먹힘 | 확장에서는 이 슬래시 명령이 막혀 있습니다 — `~/.claude/settings.json`(또는 프로젝트의 `.claude/settings.local.json`)에 직접 설정해야 합니다 |
 | 설정을 바꿨는데 확장의 모델 드롭다운이 다시 덮어씀 | settings.json 적용 후에는 확장 UI의 모델 드롭다운을 건드리지 마세요 — 드롭다운 조작이 settings.json 설정을 덮어씁니다 |
 | 세션 중간에 CLAUDE.md/스킬 파일을 고쳤더니 그 턴이 갑자기 비쌈 | 프롬프트 캐시가 깨진 것입니다 — 스킬·CLAUDE.md 수정은 세션 밖(새 세션 시작 전)에서 하세요 |
@@ -189,7 +199,7 @@ python $CMR/cn_run.py --explain -p "이 함수 이름 바꿔줘"    # 실제 호
 cn --config .claude/skills/claude-multi-model-router/base.config.yaml --auto -p "<자립형 지시문>" --format json
 ```
 
-(프로젝트 루트에서 실행 — cn이 워크스페이스 루트 `.env`에서 키를 찾기 때문)
+(프로젝트 루트에서 실행 — 키는 전역 환경변수 `OPENROUTER_API_KEY`(또는 루트 `.env`)에서 해석됩니다. 이건 Python이 없을 때의 폴백이고, Python이 있으면 모델 지정·sticky·오토스케일이 적용되는 `cn_run.py`를 쓰세요.)
 
 - 지시문은 자립형으로 작성 (대상 파일, 변경 범위, 건드리면 안 되는 것을 명시).
 - 실제 프로젝트 파일에 처음 적용하기 전에는 스크래치 복사본으로 먼저 테스트하고 diff를 확인하는 것을 권장합니다.

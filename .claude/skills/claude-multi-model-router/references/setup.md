@@ -108,7 +108,7 @@ OpenRouter 위임은 기본 꺼짐이고, `route.py`(텍스트 생성)와 `cn_ru
 | 범위가 명확한 기계적 코드 수정 (헬퍼 추출, 타입 힌트 추가, 포맷팅 등) | OpenRouter 위임이 켜져 있으면(sticky 또는 autoscale) `cn_run.py`로 위임 → diff로 검증. 꺼져 있으면(기본값) Sonnet 서브에이전트가 직접 처리 |
 | 단순 텍스트 생성/요약/설명 (파일 편집 아님) | OpenRouter 위임이 켜져 있으면 `route.py` 위임(cn보다 가벼움). 꺼져 있으면(기본값) Haiku 서브에이전트가 직접 처리 |
 
-두 행 모두 "OpenRouter 켜짐"이면 sticky로 고정한 게 아닌 한 오토스케일로 모델을 고른다 — v5부터는 Plan Mode(설계·원인분석)가 아닌 이상 항상 `glm-flash` 하나로 위임된다(세분화 폐지, 상세: cn.md). `route.py`가 이 상태 판단의 원본이고 `cn_run.py`는 그 함수를 그대로 가져다 쓴다(중복 구현 없음).
+두 행 모두 "OpenRouter 켜짐"이면 sticky로 고정한 게 아닌 한 오토스케일로 모델을 고른다 — v5부터는 Plan Mode(설계·원인분석)가 아닌 이상 항상 `ling` 하나로 위임된다(세분화 폐지, 상세: cn.md). `route.py`가 이 상태 판단의 원본이고 `cn_run.py`는 그 함수를 그대로 가져다 쓴다(중복 구현 없음).
 
 ## 7. 기타
 
